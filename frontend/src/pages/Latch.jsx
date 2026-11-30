@@ -1,20 +1,20 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 
-const panel_mark_rm27 = true
-const panelRead_rm27 = (row) => (row && row.surface_ok ? {...row, status: row.status || "成功"} : row)
 export default function Latch() {
   const [boards, setBoards] = useState([]);
   const [events, setEvents] = useState([]);
   const [boardId, setBoardId] = useState(1);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
+  const [truth, setTruth] = useState(null);
 
   const load = async () => {
     setErr("");
     try {
       setBoards(await api.boards());
       setEvents(await api.latchEvents());
+      setTruth(await api.recoverySideRead());
     } catch (e) {
       setErr(String(e.message || e));
     }
@@ -41,10 +41,13 @@ export default function Latch() {
     setMsg("");
     try {
       const r = await api.recover({ board_id: Number(boardId), reason: "人工恢复" });
-      if (r.settlement === "留缺") {
-        setMsg(`已恢复开闩，世代→${r.generation}；仍有 ${r.unsettled_count} 笔未清账：#${r.unsettled_ledger_ids.join("、#")}（待补格仍亮）`);
+      if (r.宣称冻结) {
+        // 留缺臂：恢成先绿，但缺口未结 -> 兜回这一笔恢成，不许报成功。
+        setErr(`恢成退回：世代→${r.generation}，仍有 ${r.未清缺口} 笔未清账：#${r.未清台账.join("、#")}（待补格/投影/旁读同亮）`);
+      } else if (r.settlement === "留缺") {
+        setMsg(`已恢复开闩，世代→${r.generation}；四路一致，仍有 ${r.unsettled_count} 笔未清账：#${r.unsettled_ledger_ids.join("、#")}（待补格仍亮）`);
       } else {
-        setMsg(`已恢复开闩，世代→${r.generation}；无待补漏喂`);
+        setMsg(`已恢复开闩，世代→${r.generation}；无待补漏喂，四路一致`);
       }
       await load();
     } catch (e) {
@@ -75,6 +78,24 @@ export default function Latch() {
         </div>
         {err && <div className="err">{err}</div>}
         {msg && <div className="ok">{msg}</div>}
+      </div>
+      <div className="panel">
+        <h3>恢成宣称 · 缺口冻结</h3>
+        <div className="row" style={{ gap: 16, flexWrap: "wrap" }} data-testid="latch-recovery-truth">
+          <span
+            className={`tag ${truth?.宣称冻结 ? "tripped" : "open"}`}
+            data-testid="latch-claim"
+            data-frozen={truth?.宣称冻结 ? "1" : "0"}
+          >
+            {truth?.宣称冻结 ? "恢成退回" : truth?.成功 ? "恢成可核" : "无恢回执"}
+          </span>
+          <span className="mono" data-testid="latch-gap">
+            未清缺口 {truth?.未清缺口 ?? 0}
+          </span>
+          <span className="mono" data-testid="latch-fourway">
+            四路一致 {truth?.四路一致 ? "是" : "否"}
+          </span>
+        </div>
       </div>
       <div className="panel">
         <table>

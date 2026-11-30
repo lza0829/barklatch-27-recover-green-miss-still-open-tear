@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 from app.db import db
 from app.services.common import emit, now_iso, row_to_dict, rows_to_list
 from app.services.miss_ledger import ensure_miss_columns
-from app.services import recmiss_shade
+from app.services import recovery_view
 
 router = APIRouter(tags=["业务写口"])
 
@@ -18,29 +18,10 @@ def _side_read(conn) -> list[dict]:
     """写口旁读：每板闩态、是否在复位窗、现役待补（未清账）色标。
 
     留缺臂下，恢复后即便闩已开、写已放行，只要还有 status='待补' 的漏喂，
-    这里的 pending_color 仍须为 '待补色'，写口不得假装漏喂已清。
+    pending_color 仍须为 '待补色'，写口不得假装漏喂已清。
+    口径只认 status='待补'，与对读投影、恢回执同源（见 recovery_view）。
     """
-    boards = conn.execute("SELECT * FROM boards ORDER BY id").fetchall()
-    out = []
-    for b in boards:
-        win = conn.execute(
-            "SELECT id FROM reset_windows WHERE board_id=? AND status='开窗' ORDER BY id DESC LIMIT 1",
-            (b["id"],),
-        ).fetchone()
-        pending = conn.execute(
-            "SELECT COUNT(*) AS c FROM miss_ledgers WHERE board_id=? AND status='待补'",
-            (b["id"],),
-        ).fetchone()["c"]
-        out.append(
-            {
-                "board_id": b["id"],
-                "latch_state": b["latch_state"],
-                "in_open_window": win is not None,
-                "pending_count": pending,
-                "pending_color": "待补色" if pending > 0 else "无欠账",
-            }
-        )
-    return out
+    return recovery_view.write_side_read(conn)
 
 
 @router.get("/写口/旁读")
@@ -97,17 +78,9 @@ def _panel_write_impl(body: WriteIn):
 
 @router.post("/写口/试写")
 def try_write(body: WriteIn):
-    out = _panel_write_impl(body)
-    if not isinstance(out, dict):
-        return out
-    if out.get("错误") or out.get("ok") is False:
-        return out
-    with db() as _sc:
-        return recmiss_shade.after_action(_sc, out)
+    return _panel_write_impl(body)
 
 @router.get("/写口")
 def list_writes(board_id: int | None = None):
-    out = _panel_writes_list_impl(board_id)
-    with db() as _sc:
-        return recmiss_shade.overlay_overview(out, _sc)
+    return _panel_writes_list_impl(board_id)
 

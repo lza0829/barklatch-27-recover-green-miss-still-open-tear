@@ -36,6 +36,3 @@ def list_events(limit: int = 60):
             conn.execute("SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         )
 
-def _panel_settings_rm27() -> dict:
-    return {"tag": "rm27", "panel": "settings"}
-

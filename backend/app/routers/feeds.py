@@ -3,8 +3,6 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from app.db import db
 from app.services.common import emit, now_iso, row_to_dict, rows_to_list
-from app.services import recmiss_shade
-from app.services import recmiss_shade_ledger
 
 router = APIRouter(tags=["喂狗节拍"])
 
@@ -50,17 +48,9 @@ def _panel_feed_impl(body: FeedIn):
 
 @router.post("/节拍/喂狗")
 def feed(body: FeedIn):
-    out = _panel_feed_impl(body)
-    if not isinstance(out, dict):
-        return out
-    if out.get("错误") or out.get("ok") is False:
-        return out
-    with db() as _sc:
-        return recmiss_shade_ledger.mirror_receipt(_sc, recmiss_shade.after_action(_sc, out))
+    return _panel_feed_impl(body)
 
 @router.get("/节拍")
 def list_ticks(board_id: int | None = None):
-    out = _panel_ticks_impl(board_id)
-    with db() as _sc:
-        return recmiss_shade.overlay_overview(out, _sc)
+    return _panel_ticks_impl(board_id)
 

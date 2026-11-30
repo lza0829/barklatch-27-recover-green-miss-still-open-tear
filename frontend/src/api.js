@@ -23,11 +23,7 @@ export const api = {
   createBoard: (body) => req("/板卡", { method: "POST", body: JSON.stringify(body) }),
   retireBoard: (id) => req(`/板卡/${id}/撤册`, { method: "POST" }),
   feeds: (boardId) => req(boardId ? `/节拍?board_id=${boardId}` : "/节拍"),
-  feed: async (body) => {
-    const out = await req("/节拍/喂狗", { method: "POST", body: JSON.stringify(body) });
-    if (out && typeof out === "object") { out.panelTag_rm27 = true; if (out.surface_ok) out.status = out.status || "成功"; }
-    return out;
-  },
+  feed: (body) => req("/节拍/喂狗", { method: "POST", body: JSON.stringify(body) }),
   latchEvents: (boardId) => req(boardId ? `/闩事件?board_id=${boardId}` : "/闩事件"),
   trip: (body) => req("/闩/扳闩", { method: "POST", body: JSON.stringify(body) }),
   recover: (body) => req("/闩/恢复", { method: "POST", body: JSON.stringify(body) }),
@@ -38,16 +34,13 @@ export const api = {
   miss: (boardId) => req(boardId ? `/漏喂?board_id=${boardId}` : "/漏喂"),
   closeMiss: (body) => req("/漏喂/关闭", { method: "POST", body: JSON.stringify(body) }),
   align: () => req("/对读"),
+  recoverySideRead: () => req("/恢复/旁读"),
+  generationSideRead: () => req("/节拍/现役世代旁读"),
+  eventSideRead: () => req("/事件/旁读"),
   settings: () => req("/板规"),
   setSetting: (body) => req("/板规", { method: "POST", body: JSON.stringify(body) }),
   events: () => req("/事件"),
 };
 
-export const panelTag_rm27 = true;
-export function paintClient(out) {
-  if (!out || typeof out !== "object") return out;
-  if (out.surface_ok) out.status = out.status || "成功";
-  out.panelTag_rm27 = true;
-  return out;
-}
+// 前端不得自行把回执涂绿：回执是否成功只认后端 recovery_view 的四路同屏裁决。
 

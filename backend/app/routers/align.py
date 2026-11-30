@@ -3,32 +3,14 @@ from fastapi import APIRouter
 from app.db import db
 from app.services.common import row_to_dict, rows_to_list
 from app.services.miss_ledger import ensure_miss_columns
-from app.services import recmiss_shade
-from app.services import recmiss_shade_ledger
-from app.services import recmiss_shade_panel
+from app.services import recovery_view
 
 router = APIRouter(tags=["对读屏"])
 
 
 def _pending_summary(conn) -> list[dict]:
     """每板现役待补（未清账）汇总：写口旁读色与对读屏共用同一口径，可重放。"""
-    rows = conn.execute(
-        "SELECT board_id, COUNT(*) AS pending_count, "
-        "GROUP_CONCAT(id) AS ledger_ids "
-        "FROM miss_ledgers WHERE status='待补' GROUP BY board_id ORDER BY board_id"
-    ).fetchall()
-    out = []
-    for r in rows:
-        ids = [int(x) for x in str(r["ledger_ids"]).split(",") if x != ""]
-        out.append(
-            {
-                "board_id": r["board_id"],
-                "pending_count": r["pending_count"],
-                "ledger_ids": ids,
-                "has_unsettled": r["pending_count"] > 0,
-            }
-        )
-    return out
+    return recovery_view.align_pending_projection(conn)
 
 
 def _panel_align_impl():
@@ -53,13 +35,20 @@ def _panel_align_impl():
             s = summary_by_board.get(b["id"])
             b["has_unsettled"] = bool(s and s["has_unsettled"])
             b["pending_count"] = s["pending_count"] if s else 0
+        # 待补漏喂投影按同一 status='待补' 口径现算，不读任何快照/覆盖。
+        miss_projection = [
+            {"id": m["id"], "board_id": m["board_id"], "settlement": m["settlement"], "detail": m["detail"]}
+            for m in open_miss
+        ]
+        fw = recovery_view.four_way(conn)
         return {
             "板卡投影": boards,
             "开窗投影": open_windows,
-            "待补漏喂": open_miss,
+            "待补漏喂": miss_projection,
             "板卡待补": pending_summary,
             "近节拍": recent_feeds,
             "近写口": recent_writes,
+            "四路": fw,
         }
 
 
@@ -92,6 +81,10 @@ def align_board(board_id: int):
                 (board_id,),
             ).fetchone()
         )
+        side = next(
+            (x for x in recovery_view.write_side_read(conn) if x["board_id"] == board_id),
+            {},
+        )
         return {
             "板": board,
             "最近复位窗": win,
@@ -99,12 +92,16 @@ def align_board(board_id: int):
             "现役待补": pending,
             "未清账数": len(pending),
             "有待补": len(pending) > 0,
+            "待补色": side.get("pending_color", "无欠账"),
             "最近节拍": last_feed,
         }
 
 @router.get("/对读")
 def align_snapshot():
+    # 真值对读：恢成/缺口/四路一致性全部现算，不再叠加任何 §rm27 快照覆盖。
     out = _panel_align_impl()
-    with db() as _sc:
-        return recmiss_shade_panel.panel_align_overlay(recmiss_shade_ledger.shadow_align_counts(recmiss_shade.overlay_overview(out, _sc)), _sc)
+    with db() as conn:
+        ensure_miss_columns(conn)
+        out["恢复旁读"] = recovery_view.recovery_surface(conn)
+    return out
 

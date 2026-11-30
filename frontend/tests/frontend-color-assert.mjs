@@ -31,6 +31,8 @@ const writes = read("pages/Writes.jsx");
 const miss = read("pages/Miss.jsx");
 const align = read("pages/Align.jsx");
 const latch = read("pages/Latch.jsx");
+const rules = read("pages/Rules.jsx");
+const api = read("api.js");
 
 console.log("写口旁读待补色（Writes.jsx）");
 check("调用 /写口/旁读 (api.writeSideRead)", writes.includes("api.writeSideRead()"));
@@ -56,6 +58,19 @@ console.log("恢复回执（Latch.jsx）");
 check("恢复分支读取 settlement==='留缺'", latch.includes('r.settlement === "留缺"'));
 check("回执展示未清账笔数", latch.includes("r.unsettled_count"));
 check("回执展示未清账台账号", latch.includes("r.unsettled_ledger_ids"));
+check("回执缺口未结时退回恢成(宣称冻结)", latch.includes("r.宣称冻结") && latch.includes("恢成退回"));
+check("闩页读取恢成真值旁读 api.recoverySideRead", latch.includes("api.recoverySideRead()"));
+check("闩页宣称节点 data-frozen 由宣称冻结驱动", /data-frozen=\{truth\?\.宣称冻结 \? "1" : "0"\}/.test(latch));
+
+console.log("恢成假绿收口（全仓）");
+check("api.js 不再有 surface_ok 涂绿", !api.includes("surface_ok"));
+check("api.js 不再有 paintClient 假绿出口", !api.includes("paintClient"));
+check("api.js 暴露恢成真值旁读", api.includes("recoverySideRead") && api.includes("eventSideRead") && api.includes("generationSideRead"));
+check("四页不再内联 panelRead_rm27 涂绿", ![writes, miss, align, latch].some((x) => x.includes("panelRead_rm27")));
+check("对读屏四路同屏渲染恢回执/待补格/投影/未清旁读", ["fourway-receipt", "fourway-ledger", "fourway-projection", "fourway-side"].every((t) => align.includes(t)));
+check("对读屏恢成宣称 data-frozen 绑定宣称冻结", /data-frozen=\{frozen \? "1" : "0"\}/.test(align));
+check("对读屏 clear 缺口数由真值旁读给", align.includes("恢复旁读") && align.includes("recover-gap-count"));
+check("事件旁读恢成行同屏露出未清缺口", rules.includes("event-gap-") && rules.includes("未清缺口"));
 
 if (failures) {
   console.error(`\n${failures} 条断言失败`);

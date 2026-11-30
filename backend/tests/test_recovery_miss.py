@@ -352,3 +352,120 @@ def test_recover_without_pending(client):
     assert body["settlement"] == "无欠账"
     assert body["unsettled_count"] == 0 and body["unsettled_ledger_ids"] == []
     assert side(client)["pending_color"] == "无欠账"
+
+
+# --------------------------------------------------------------------------
+# 恢成假绿收口：留缺臂下「恢成绿」不得与 待补格 ∪ 漏喂投影 ∪ 未清旁读 各说各话。
+# --------------------------------------------------------------------------
+
+def side_read(client):
+    return client.get("/api/恢复/旁读").json()
+
+
+def test_recover_receipt_is_not_falsely_green_when_gap_open(client):
+    """恢成已绿、待补仍亮：回执不得报成功；四路必须同屏露出同一笔缺口。"""
+    led_id = trip(client)["miss_ledger_id"]
+    rec = recover(client).json()
+
+    # 回执自称不得成功：缺口未结 -> 恢成退回、宣称冻结。
+    assert rec["宣称冻结"] is True
+    assert rec["成功"] is False
+    assert rec["未清缺口"] == 1
+    assert rec["未清台账"] == [led_id]
+    assert rec["四路一致"] is True
+
+    # 回执行、待补格、投影、旁读四路同笔可核。
+    fw = rec["四路"]
+    assert fw["待补格"] == [led_id]
+    assert fw["恢回执"]["未结"] == [led_id]
+    assert [i for x in fw["漏喂投影"] for i in x["ledger_ids"]] == [led_id]
+    assert [i for x in fw["未清旁读"] for i in x["ledger_ids"]] == [led_id]
+
+    # 独立旁读入口必须是同一个裁决（不是只在回执里算一次）。
+    sr = side_read(client)
+    assert sr["宣称冻结"] is True and sr["成功"] is False
+    assert sr["四路一致"] is True and sr["未清缺口"] == 1
+
+
+def test_close_clears_gap_and_thaws_claim(client):
+    """缺口关闭后：恢成宣称解冻、四路一致翻干净、写口待补色熄灭。"""
+    led_id = trip(client)["miss_ledger_id"]
+    recover(client)
+    assert side_read(client)["宣称冻结"] is True
+
+    client.post("/api/漏喂/关闭", json={"ledger_id": led_id})
+
+    sr = side_read(client)
+    assert sr["宣称冻结"] is False
+    assert sr["未清缺口"] == 0 and sr["未清台账"] == []
+    assert sr["四路一致"] is True and sr["成功"] is True
+    # 写口待补色只在缺口真正结清后才熄。
+    assert side(client)["pending_color"] == "无欠账"
+
+
+def test_closing_ledger_does_not_resurrect_on_next_read(client):
+    """关账后反复读取不得把账挂回待补（旧 recmiss_shade 的 strip_keep_receipt 撕口）。"""
+    led_id = trip(client)["miss_ledger_id"]
+    recover(client)
+    raw = client.post("/api/漏喂/关闭", json={"ledger_id": led_id}).json()
+    assert raw["status"] == "已补" and raw["settlement"] == "已清账"
+
+    # 多次旁读/对读/旁读，账不得被改回待补。
+    for _ in range(3):
+        client.get("/api/漏喂")
+        client.get("/api/对读")
+        client.get("/api/写口/旁读")
+        client.get("/api/恢复/旁读")
+    rows = client.get("/api/漏喂").json()
+    row = next(m for m in rows if m["id"] == led_id)
+    assert row["status"] == "已补"
+    assert row["closed_at"] is not None
+    assert row["settlement"] == "已清账"
+    assert side(client)["pending_color"] == "无欠账"
+
+
+def test_receipt_row_unsettled_until_closed_stays_replayable(client):
+    """恢回执行未结口径：关账前 未清缺口=1，关账后同一行重放为 0（不是各说各话）。"""
+    led_id = trip(client)["miss_ledger_id"]
+    recover(client)
+    before = client.get("/api/事件/旁读").json()
+    row = before["恢回执行"][0]
+    assert row["挂账台账"] == [led_id]
+    assert row["未清缺口"] == 1 and row["未清台账"] == [led_id]
+    assert row["四路可核"] is True
+
+    client.post("/api/漏喂/关闭", json={"ledger_id": led_id})
+    after = client.get("/api/事件/旁读").json()
+    row2 = after["恢回执行"][0]
+    assert row2["挂账台账"] == [led_id]  # 历史回执仍可重放
+    assert row2["未清缺口"] == 0 and row2["未清台账"] == []
+    assert row2["四路可核"] is True
+
+
+def test_generation_read_not_clean_while_pending(client):
+    """现役世代旁读：待补仍亮时不得假装干净。"""
+    led_id = trip(client)["miss_ledger_id"]
+    recover(client)
+    gens = client.get("/api/节拍/现役世代旁读").json()
+    g = next(x for x in gens if x["board_id"] == 1)
+    assert g["世代"] == 2 and g["最近闩动作"] == "恢复"
+    assert g["干净"] is False
+    assert g["pending_color"] == "待补色" and g["pending_ids"] == [led_id]
+
+    client.post("/api/漏喂/关闭", json={"ledger_id": led_id})
+    g2 = next(x for x in client.get("/api/节拍/现役世代旁读").json() if x["board_id"] == 1)
+    assert g2["干净"] is True and g2["pending_color"] == "无欠账"
+
+
+def test_align_returns_no_500_and_matches_side_read(client):
+    """对读屏不得 500；投影与写口旁读同一口径。"""
+    led_id = trip(client)["miss_ledger_id"]
+    recover(client)
+    snap = client.get("/api/对读")
+    assert snap.status_code == 200, snap.text
+    body = snap.json()
+    assert any(m["id"] == led_id for m in body["待补漏喂"])
+    assert body["四路"]["一致"] is True
+    assert body["恢复旁读"]["未清缺口"] == 1
+    one = client.get("/api/对读/板/1").json()
+    assert one["待补色"] == "待补色" and one["有待补"] is True

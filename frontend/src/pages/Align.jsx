@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 
-const panel_mark_rm27 = true
-const panelRead_rm27 = (row) => (row && row.surface_ok ? {...row, status: row.status || "成功"} : row)
 export default function Align() {
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
@@ -34,6 +32,68 @@ export default function Align() {
       </div>
       {data && (
         <>
+          <div className="panel">
+            <h3>恢复 × 未清缺口 · 四路对读</h3>
+            {(() => {
+              const r = data.恢复旁读 || {};
+              const frozen = Boolean(r.宣称冻结);
+              return (
+                <div className="row" style={{ gap: 16, flexWrap: "wrap" }}>
+                  <span className={`tag ${frozen ? "tripped" : "open"}`} data-testid="recover-success-claim" data-frozen={frozen ? "1" : "0"}>
+                    {frozen ? "恢成退回（缺口未结，成功冻结）" : r.成功 ? "恢成可核" : "无恢回执"}
+                  </span>
+                  <span className="mono" data-testid="recover-gap-count">
+                    未清缺口 {r.未清缺口 ?? 0}
+                  </span>
+                  <span className="mono" data-testid="recover-fourway">
+                    四路一致 {r.四路一致 ? "是" : "否"}
+                  </span>
+                  <span className="mono" data-testid="recover-frozen-reason">
+                    {r.冻结原因 || "—"}
+                  </span>
+                </div>
+              );
+            })()}
+            <table>
+              <thead>
+                <tr>
+                  <th>路径</th>
+                  <th>内容</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr data-testid="fourway-receipt">
+                  <td>恢回执</td>
+                  <td className="mono">
+                    回执行 #{data.恢复旁读?.四路?.恢回执?.回执行 ?? "-"} · 未结{" "}
+                    {(data.恢复旁读?.四路?.恢回执?.未结 || []).map((i) => `#${i}`).join("、") || "无"}
+                  </td>
+                </tr>
+                <tr data-testid="fourway-ledger">
+                  <td>待补格</td>
+                  <td className="mono">
+                    {(data.恢复旁读?.四路?.待补格 || []).map((i) => `#${i}`).join("、") || "无"}
+                  </td>
+                </tr>
+                <tr data-testid="fourway-projection">
+                  <td>漏喂投影</td>
+                  <td className="mono">
+                    {(data.恢复旁读?.四路?.漏喂投影 || [])
+                      .flatMap((x) => (x.ledger_ids || []).map((i) => `#${i}@板${x.board_id}`))
+                      .join("、") || "无"}
+                  </td>
+                </tr>
+                <tr data-testid="fourway-side">
+                  <td>未清旁读</td>
+                  <td className="mono">
+                    {(data.恢复旁读?.四路?.未清旁读 || [])
+                      .flatMap((x) => (x.ledger_ids || []).map((i) => `#${i}@板${x.board_id}·${x.pending_color}`))
+                      .join("、") || "无"}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
           <div className="panel">
             <h3>板卡投影</h3>
             <table>

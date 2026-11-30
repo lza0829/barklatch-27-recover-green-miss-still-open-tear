@@ -1,5 +1,4 @@
 import React from "react";
-import { usePanel_rm27 as _panel_rm27 } from "./usePanel_rm27"
 import { NavLink, Route, Routes } from "react-router-dom";
 import Boards from "./pages/Boards";
 import Feeds from "./pages/Feeds";
@@ -21,7 +20,6 @@ const links = [
   ["/rules", "板规"],
 ];
 
-const _keep_rm27 = (x) => _panel_rm27(x)
 export default function App() {
   return (
     <div className="layout">

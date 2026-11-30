@@ -85,6 +85,14 @@ def init_schema(conn: sqlite3.Connection) -> None:
           settled_by_event INTEGER,
           FOREIGN KEY(board_id) REFERENCES boards(id)
         );
+        CREATE TABLE IF NOT EXISTS recovery_unsettled (
+          event_id INTEGER NOT NULL,
+          ledger_id INTEGER NOT NULL,
+          board_id INTEGER NOT NULL,
+          PRIMARY KEY(event_id, ledger_id),
+          FOREIGN KEY(event_id) REFERENCES latch_events(id),
+          FOREIGN KEY(ledger_id) REFERENCES miss_ledgers(id)
+        );
         CREATE TABLE IF NOT EXISTS events (
           id INTEGER PRIMARY KEY,
           kind TEXT NOT NULL,

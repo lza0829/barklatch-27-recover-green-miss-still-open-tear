@@ -8,12 +8,14 @@ export default function Rules() {
   const [value, setValue] = useState("20");
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
+  const [side, setSide] = useState(null);
 
   const load = async () => {
     setErr("");
     try {
       setRows(await api.settings());
       setEvents(await api.events());
+      setSide(await api.eventSideRead());
     } catch (e) {
       setErr(String(e.message || e));
     }
@@ -66,6 +68,50 @@ export default function Rules() {
             ))}
           </tbody>
         </table>
+      </div>
+      <div className="panel">
+        <h3>事件旁读 · 恢成行 × 未清缺口</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>回执闩事件</th>
+              <th>板</th>
+              <th>世代</th>
+              <th>未清缺口</th>
+              <th>未清台账</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(side?.恢回执行 || []).map((e) => (
+              <tr key={e.id} data-testid={`event-receipt-${e.id}`}>
+                <td className="mono">{e.id}</td>
+                <td className="mono">{e.board_id}</td>
+                <td className="mono">{e.generation}</td>
+                <td>
+                  <span
+                    className={`tag ${e["未清缺口"] ? "tripped" : "open"}`}
+                    data-testid={`event-gap-${e.id}`}
+                    data-gap={e["未清缺口"] ? "1" : "0"}
+                  >
+                    {e["未清缺口"]}
+                  </span>
+                </td>
+                <td className="mono">{(e["未清台账"] || []).map((i) => `#${i}`).join("、") || "无"}</td>
+              </tr>
+            ))}
+            {!(side?.恢回执行 || []).length && (
+              <tr>
+                <td colSpan={5} className="mono">
+                  无恢回执行
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+        <p className="mono" data-testid="event-fourway">
+          同屏待补格 {(side?.待补格 || []).map((i) => `#${i}`).join("、") || "无"} · 四路一致{" "}
+          {side?.四路一致 ? "是" : "否"}
+        </p>
       </div>
       <div className="panel">
         <h3>事件旁读</h3>

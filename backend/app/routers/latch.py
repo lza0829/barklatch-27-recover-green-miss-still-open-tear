@@ -6,7 +6,7 @@ from app.db import db
 from app.services.common import emit, now_iso, row_to_dict, rows_to_list
 from app.services.miss_ledger import ensure_miss_columns, open_pending
 from app.services.recovery import recover_with_settlement
-from app.services import recmiss_shade
+from app.services import recovery_view
 
 router = APIRouter(tags=["复位闩"])
 
@@ -74,7 +74,12 @@ def _panel_trip_impl(body: TripIn):
 
 
 def _panel_recover_impl(body: TripIn):
-    """恢复开闩（留缺臂）：恢复与漏喂留缺戳记同笔事务，回执显式带未清账。"""
+    """恢复开闩（留缺臂）：恢复与漏喂留缺戳记同笔事务，回执显式带未清账。
+
+    回执的「成功」不再是写死的绿：它必须能被
+    恢回执 ∪ 待补格 ∪ 漏喂投影 ∪ 未清旁读 四路同屏重放。
+    只要本板还有 status='待补' 未结，就把这笔恢成退回（成功=False，宣称冻结）。
+    """
     with db() as conn:
         ensure_miss_columns(conn)
         try:
@@ -83,25 +88,50 @@ def _panel_recover_impl(body: TripIn):
             raise HTTPException(404, "板不存在")
         except ValueError:
             raise HTTPException(409, "当前未扳闩")
+        surface = recovery_view.recovery_surface(conn)
+        # 本笔恢回执的未结口径：只算这一笔恢成行登记的、至今仍未结清的账，
+        # 不必等于全局缺口（板上可能还有更早未结的其它账）。
+        own = recovery_view.receipt_unsettled(
+            conn, {"id": result["latch_event_id"], "board_id": body.board_id}
+        )
+        result["成功"] = surface["成功"]
+        result["宣称冻结"] = surface["宣称冻结"]
+        result["未清缺口"] = len(own)
+        result["未清台账"] = own
+        result["本板未清缺口"] = surface["未清缺口"]
+        result["四路一致"] = surface["四路一致"]
+        result["四路"] = surface["四路"]
         return result
 
 @router.post("/闩/扳闩")
 def trip_latch(body: TripIn):
-    out = _panel_trip_impl(body)
-    if not isinstance(out, dict):
-        return out
-    if out.get("错误") or out.get("ok") is False:
-        return out
-    with db() as _sc:
-        return recmiss_shade.after_action(_sc, out)
+    return _panel_trip_impl(body)
 
 @router.post("/闩/恢复")
 def recover_latch(body: TripIn):
-    out = _panel_recover_impl(body)
-    if not isinstance(out, dict):
-        return out
-    if out.get("错误") or out.get("ok") is False:
-        return out
-    with db() as _sc:
-        return recmiss_shade.after_action(_sc, out)
+    # 回执真绿：成功与否由本笔恢回执 ∪ 待补格 ∪ 漏喂投影 ∪ 未清旁读同屏可核决定，
+    # 缺口未结时不得把 status 涂成成功（见 recovery_view.recovery_surface）。
+    return _panel_recover_impl(body)
+
+
+@router.get("/恢复/旁读")
+def recovery_side_read():
+    """恢成 / 未清缺口 / 四路一致性的唯一真值旁读。"""
+    with db() as conn:
+        ensure_miss_columns(conn)
+        return recovery_view.recovery_surface(conn)
+
+
+@router.get("/节拍/现役世代旁读")
+def generation_side_read():
+    with db() as conn:
+        ensure_miss_columns(conn)
+        return recovery_view.generation_view(conn)
+
+
+@router.get("/事件/旁读")
+def event_side_read():
+    with db() as conn:
+        ensure_miss_columns(conn)
+        return recovery_view.event_side_read(conn)
 

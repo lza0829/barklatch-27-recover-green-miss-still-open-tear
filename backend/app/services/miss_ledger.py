@@ -27,6 +27,16 @@ def ensure_miss_columns(conn) -> None:
         conn.execute("ALTER TABLE miss_ledgers ADD COLUMN settled_at TEXT")
     if "settled_by_event" not in cols:
         conn.execute("ALTER TABLE miss_ledgers ADD COLUMN settled_by_event INTEGER")
+    # 恢回执↔台账 同笔关联表：老库同样幂等补建，保证恢真值旁读可重放。
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS recovery_unsettled ("
+        " event_id INTEGER NOT NULL,"
+        " ledger_id INTEGER NOT NULL,"
+        " board_id INTEGER NOT NULL,"
+        " PRIMARY KEY(event_id, ledger_id),"
+        " FOREIGN KEY(event_id) REFERENCES latch_events(id),"
+        " FOREIGN KEY(ledger_id) REFERENCES miss_ledgers(id))"
+    )
 
 
 def open_pending(conn, board_id: int, reason: str, now: str) -> int:

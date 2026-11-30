@@ -75,6 +75,12 @@ def recover_with_settlement(conn, board_id: int, reason: str) -> dict:
         (board_id, "恢复", new_gen, now, reason or "人工恢复"),
     )
     event_id = cur.lastrowid
+    # 恢回执挂出的未结台账逐笔落库（同笔事务），供四路同屏重放核对。
+    for lid in unsettled_ids:
+        conn.execute(
+            "INSERT OR IGNORE INTO recovery_unsettled(event_id, ledger_id, board_id) VALUES (?,?,?)",
+            (event_id, lid, board_id),
+        )
     if unsettled_ids:
         emit(
             conn,

@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 
-const panel_mark_rm27 = true
-const panelRead_rm27 = (row) => (row && row.surface_ok ? {...row, status: row.status || "成功"} : row)
 export default function Writes() {
   const [boards, setBoards] = useState([]);
   const [rows, setRows] = useState([]);
@@ -92,6 +90,7 @@ export default function Writes() {
                     className={`tag ${s.pending_color === "待补色" ? "tripped" : "open"}`}
                     data-testid={`pending-color-${s.board_id}`}
                     data-pending={s.pending_color === "待补色" ? "1" : "0"}
+                    title={(s.pending_ids || []).map((i) => `#${i}`).join("、")}
                   >
                     {s.pending_color}
                   </span>
